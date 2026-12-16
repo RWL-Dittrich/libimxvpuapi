@@ -64,9 +64,9 @@
 #define VPU_DEC_MAIN_BITSTREAM_BUFFER_SIZE (1024*1024*3)
 #define VPU_ENC_MAIN_BITSTREAM_BUFFER_SIZE (1024*1024*1)
 #define VPU_ENC_MPEG4_SCRATCH_SIZE         0x080000
-/* nachmi: libvpu's own worstSliceSize for 1920x1088 (vpu_lib.c, vpu_DecGetInitialInfo: 3200 bits per macroblock,
- * in KB). The original 1920*1088*15/20 (1.5 MB) holds 720p only; a one-slice 1080p frame (Android Auto) made the
- * VPU write 1.7 MB past the bitstream buffer and corrupt whatever memory lay there. */
+/* nachmi: 400 bytes per macroblock of a 1920x1088 frame (3.1 MB). The original 1920*1088*15/20 (1.5 MB) holds 720p
+ * only; a one-slice 1080p frame (Android Auto) made the VPU write 1.7 MB past the bitstream buffer and corrupt
+ * whatever memory lay there (car, 2026-10-31). */
 #define VPU_MAX_SLICE_BUFFER_SIZE          ((((1920*1088/256)*3200/8 + 512)/1024)*1024)
 #define VPU_PS_SAVE_BUFFER_SIZE            (1024*512)
 #define VPU_VP8_MB_PRED_BUFFER_SIZE        (68*(1920*1088/256))
@@ -782,16 +782,10 @@ struct _ImxVpuDecoder
 	BOOL drain_mode_enabled;
 	BOOL drain_eos_sent_to_vpu;
 
-	/* nachmi: the unit's libvpu.so.4 is newer than the imx-vpu 5.4.27 headers: its vpu_DecGetInitialInfo writes up to
-	 * 208 bytes (header: 152) and vpu_DecGetOutputInfo clears and fills 364 (header: 308), both with fields added
-	 * at or before the end (the fields read here keep their offsets). Room for them, or every decode overwrites
-	 * the memory that follows. */
 	DecInitialInfo initial_info;
-	uint8_t initial_info_room[256];
 	BOOL initial_info_available;
 
 	DecOutputInfo dec_output_info;
-	uint8_t dec_output_info_room[256];
 	int available_decoded_frame_idx;
 
 	imx_vpu_dec_new_initial_info_callback initial_info_callback;
@@ -2421,6 +2415,10 @@ ImxVpuDecReturnCodes imx_vpu_dec_mark_framebuffer_as_displayed(ImxVpuDecoder *de
 
 
 
+
+/* nachmi: IMXVPUAPI_NO_ENCODER leaves the encoder out (nachmi-aa only decodes), so the VPU declarations need only
+   the decoder's part (nachmi's own vpu_lib.h, built from the unit's libvpu.so.4). */
+#ifndef IMXVPUAPI_NO_ENCODER
 
 /************************************************/
 /******* ENCODER STRUCTURES AND FUNCTIONS *******/
@@ -4052,3 +4050,5 @@ finish:
 
 	return ret;
 }
+
+#endif /* IMXVPUAPI_NO_ENCODER */
