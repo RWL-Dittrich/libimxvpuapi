@@ -875,6 +875,10 @@ ImxVpuDMABufferAllocator* imx_vpu_dec_get_default_allocator(void);
  * must be aligned according to the alignment value. */
 void imx_vpu_dec_get_bitstream_buffer_info(size_t *size, unsigned int *alignment);
 
+/* nachmi: the largest frame this process decodes (default 1920x1088); the bitstream buffer's size follows it. Call
+ * once, before imx_vpu_dec_get_bitstream_buffer_info() and imx_vpu_dec_open(). */
+void imx_vpu_dec_set_max_frame_size(unsigned int width, unsigned int height);
+
 /* Opens a new decoder instance. "open_params", "bitstream_buffer", and "new_initial_info"
  * must not be NULL. "callback_user_data" is a user-defined pointer that is passed on to
  * the callback when it is invoked. The bitstream buffer must use the alignment and size

@@ -61,15 +61,21 @@
 #define FRAME_ALIGN 16
 
 #define VPU_MEMORY_ALIGNMENT         0x8
-#define VPU_DEC_MAIN_BITSTREAM_BUFFER_SIZE (1024*1024*3)
+/* nachmi: the decoder's buffer sizes follow the largest frame this process decodes (imx_vpu_dec_set_max_frame_size;
+ * default 1920x1088, the sizes below). A second decoder for a small picture (the instrument cluster's 800x480) then
+ * takes about 1.7 MB instead of 6.8 MB of the scarce contiguous memory. */
+static struct { size_t main, slice, vp8; } dec_sizes = {
+	1024*1024*3, (((1920*1088/256)*3200/8 + 512)/1024)*1024, 68*(1920*1088/256)
+};
+#define VPU_DEC_MAIN_BITSTREAM_BUFFER_SIZE (dec_sizes.main)
 #define VPU_ENC_MAIN_BITSTREAM_BUFFER_SIZE (1024*1024*1)
 #define VPU_ENC_MPEG4_SCRATCH_SIZE         0x080000
 /* nachmi: 400 bytes per macroblock of a 1920x1088 frame (3.1 MB). The original 1920*1088*15/20 (1.5 MB) holds 720p
  * only; a one-slice 1080p frame (Android Auto) made the VPU write 1.7 MB past the bitstream buffer and corrupt
  * whatever memory lay there (car, 2026-10-31). */
-#define VPU_MAX_SLICE_BUFFER_SIZE          ((((1920*1088/256)*3200/8 + 512)/1024)*1024)
+#define VPU_MAX_SLICE_BUFFER_SIZE          (dec_sizes.slice)
 #define VPU_PS_SAVE_BUFFER_SIZE            (1024*512)
-#define VPU_VP8_MB_PRED_BUFFER_SIZE        (68*(1920*1088/256))
+#define VPU_VP8_MB_PRED_BUFFER_SIZE        (dec_sizes.vp8)
 
 /* The decoder's bitstream buffer shares space with other fields,
  * to not have to allocate several DMA blocks. The actual bitstream buffer is called
@@ -954,6 +960,18 @@ ImxVpuDecReturnCodes imx_vpu_dec_unload(void)
 ImxVpuDMABufferAllocator* imx_vpu_dec_get_default_allocator(void)
 {
 	return (ImxVpuDMABufferAllocator*)(&default_dma_buffer_allocator);
+}
+
+
+void imx_vpu_dec_set_max_frame_size(unsigned int width, unsigned int height)
+{
+	size_t mbs = ((width + 15) / 16) * ((height + 15) / 16);
+	size_t main_size = mbs * 400;  /* as the slice buffer: 400 bytes per macroblock, at least 512 kB */
+	if (main_size < 512 * 1024)
+		main_size = 512 * 1024;
+	dec_sizes.main = (main_size + 65535) & ~(size_t)65535;
+	dec_sizes.slice = ((mbs * 3200 / 8 + 512) / 1024) * 1024;
+	dec_sizes.vp8 = 68 * mbs;
 }
 
 
